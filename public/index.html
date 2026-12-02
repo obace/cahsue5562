@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="MagnetFlow">
+  <title>MagnetFlow · 磁力下载与媒体中心</title>
+  <meta name="description" content="Self-hosted magnet download, streaming and cloud storage platform">
+  <meta name="theme-color" content="#090c14">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('mf_theme') || 'dark';
+        document.documentElement.setAttribute('data-theme', t);
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', t === 'light' ? '#f4f7fb' : '#090c14');
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" type="image/svg+xml" href="/img/logo.svg?v=2.0">
+  <link rel="apple-touch-icon" href="/img/icon-512.png">
+  <link rel="stylesheet" href="/css/app.css?v=5.4">
+  <link rel="preload" href="/js/api.js?v=3.4" as="script">
+  <link rel="preload" href="/js/app.js?v=6.4" as="script">
+</head>
+<body>
+
+  <!-- Login Page -->
+  <div id="login-page" class="login-page hidden">
+    <div class="login-bg"></div>
+    <div class="login-grid-bg"></div>
+    <div class="login-card">
+      <div class="login-logo">
+        <div class="login-logo-wrap">
+          <img class="login-logo-icon" src="/img/logo.svg?v=2.0" alt="MagnetFlow">
+        </div>
+        <h1 class="login-title">MagnetFlow</h1>
+        <p class="login-subtitle">磁力下载 · 在线串流 · 文件管理 · 云盘同步</p>
+      </div>
+      <form id="login-form" class="login-form" autocomplete="on">
+        <div class="form-group">
+          <label class="form-label" for="login-username">用户名</label>
+          <div class="input-wrap">
+            <span class="input-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="8" r="4"/></svg>
+            </span>
+            <input type="text" id="login-username" class="form-input has-icon" placeholder="请输入用户名" autocomplete="username" required>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="login-password">密码</label>
+          <div class="input-wrap">
+            <span class="input-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+            </span>
+            <input type="password" id="login-password" class="form-input has-icon has-action" placeholder="请输入密码" autocomplete="current-password" required>
+            <button type="button" class="input-action-btn" id="toggle-login-pwd" title="显示/隐藏密码" aria-label="显示或隐藏密码">
+              <svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+          </div>
+        </div>
+        <button type="submit" class="btn-primary btn-login" id="btn-login">
+          <span class="btn-text">登 录</span>
+          <span class="btn-spinner hidden"></span>
+        </button>
+        <p id="login-error" class="login-error hidden"></p>
+      </form>
+      <div class="login-foot">
+        <button type="button" class="theme-chip" id="btn-theme-login" title="切换深浅主题">
+          <span class="theme-chip-icon"></span>
+          <span class="theme-chip-label">切换主题</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main App -->
+  <div id="app" class="app-layout hidden">
+    <!-- Mobile Header -->
+    <header class="mobile-header" id="mobile-header">
+      <button class="btn-hamburger" id="btn-hamburger" aria-label="打开导航菜单">
+        <span></span><span></span><span></span>
+      </button>
+      <span class="mobile-logo"><img src="/img/logo.svg?v=2.0" alt="">MagnetFlow</span>
+      <button class="btn-icon mobile-theme-btn" id="btn-theme-mobile" title="切换主题" aria-label="切换主题"></button>
+    </header>
+
+    <!-- Sidebar Overlay (mobile) -->
+    <div class="sidebar-overlay hidden" id="sidebar-overlay"></div>
+
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-header">
+        <div class="logo">
+          <img class="logo-icon" src="/img/logo.svg?v=2.0" alt="">
+          <div class="logo-meta">
+            <span class="logo-text">MagnetFlow</span>
+            <span class="logo-sub">Studio Console</span>
+          </div>
+        </div>
+        <span class="logo-version">v3.0</span>
+      </div>
+
+      <nav class="sidebar-nav" id="sidebar-nav">
+        <div class="nav-section-label">工作台</div>
+        <a href="#dashboard" class="nav-link active" data-page="dashboard">
+          <span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 11 5 4 5-4"/><path d="M5 20h14"/></svg></span>
+          <span class="nav-label">下载管理</span>
+        </a>
+        <a href="#files" class="nav-link" data-page="files">
+          <span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h3.8a1.5 1.5 0 0 1 1.2.6L11 8.5h7.5A1.5 1.5 0 0 1 20 10v8a1.5 1.5 0 0 1-1.5 1.5h-14A1.5 1.5 0 0 1 3 18Z"/></svg></span>
+          <span class="nav-label">文件管理</span>
+        </a>
+        <a href="#netdisk" class="nav-link" data-page="netdisk">
+          <span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18.5A4.5 4.5 0 0 1 6.5 9.6a6 6 0 0 1 11.6-1.1A4 4 0 0 1 17.5 18.5Z"/></svg></span>
+          <span class="nav-label">网盘空间</span>
+        </a>
+
+        <div class="nav-section-label">系统</div>
+        <a href="#settings" class="nav-link" data-page="settings">
+          <span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg></span>
+          <span class="nav-label">系统设置</span>
+        </a>
+        <a href="#about" class="nav-link" data-page="about">
+          <span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg></span>
+          <span class="nav-label">关于平台</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="ws-status" id="ws-status">
+          <span class="ws-dot"></span>
+          <span class="ws-label">连接中…</span>
+          <button type="button" class="btn-theme-toggle" id="btn-theme" title="切换深/浅色模式" aria-label="切换主题"></button>
+        </div>
+
+        <div class="disk-widget" id="disk-widget" title="服务器磁盘占用"></div>
+
+        <div class="user-card">
+          <div class="user-info">
+            <span class="user-avatar" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="8" r="4"/></svg>
+            </span>
+            <div class="user-meta">
+              <span class="user-name" id="current-user">admin</span>
+              <span class="user-role">Administrator</span>
+            </div>
+          </div>
+          <button class="btn-logout" id="btn-logout" title="退出登录" aria-label="退出登录">
+            <svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main-content" id="main-content">
+      <!-- Pages rendered here by JS -->
+    </main>
+  </div>
+
+  <!-- Modal Container -->
+  <div id="modal-overlay" class="modal-overlay hidden">
+    <div class="modal" id="modal">
+      <div class="modal-header" id="modal-header"></div>
+      <div class="modal-body" id="modal-body"></div>
+      <div class="modal-footer" id="modal-footer"></div>
+    </div>
+  </div>
+
+  <!-- Global Persistent Player Container -->
+  <div id="global-player-container" style="display: none;"></div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <script src="/js/api.js?v=3.4"></script>
+  <script src="/js/app.js?v=6.4"></script>
+</body>
+</html>

@@ -1,0 +1,35 @@
+<svg width="128" height="128" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="MagnetFlow">
+  <defs>
+    <linearGradient id="mfBg" x1="8" y1="8" x2="120" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0EA5E9"/>
+      <stop offset="0.52" stop-color="#6366F1"/>
+      <stop offset="1" stop-color="#A855F7"/>
+    </linearGradient>
+    <linearGradient id="mfSheen" x1="64" y1="6" x2="64" y2="122" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.34"/>
+      <stop offset="0.45" stop-color="#FFFFFF" stop-opacity="0.06"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0.12"/>
+    </linearGradient>
+    <linearGradient id="mfMag" x1="40" y1="28" x2="88" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#E2E8F0"/>
+    </linearGradient>
+    <filter id="mfShadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#090D16" flood-opacity="0.36"/>
+    </filter>
+  </defs>
+
+  <rect x="6" y="6" width="116" height="116" rx="30" fill="url(#mfBg)"/>
+  <rect x="6" y="6" width="116" height="116" rx="30" fill="url(#mfSheen)"/>
+  <rect x="6.75" y="6.75" width="114.5" height="114.5" rx="29.25" fill="none" stroke="#FFFFFF" stroke-opacity="0.32" stroke-width="1.5"/>
+
+  <g filter="url(#mfShadow)">
+    <path d="M40 35a24 24 0 0 1 48 0v48a24 24 0 0 1-48 0V35Zm15 0v48a9 9 0 0 0 18 0V35a9 9 0 0 0-18 0Z" fill="url(#mfMag)"/>
+    <rect x="40" y="74" width="15" height="13" rx="3" fill="#38BDF8"/>
+    <rect x="73" y="74" width="15" height="13" rx="3" fill="#C084FC"/>
+    <path d="M64 46v20m0 0-7-7m7 7 7-7" stroke="#6366F1" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <circle cx="98" cy="30" r="3.5" fill="#FFFFFF" fill-opacity="0.85"/>
+  <circle cx="105" cy="40" r="2" fill="#FFFFFF" fill-opacity="0.55"/>
+</svg>
