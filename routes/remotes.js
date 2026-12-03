@@ -493,6 +493,68 @@ router.post('/mkdir', async (req, res) => {
 });
 
 /**
+ * POST /rename  { remote, path, newName, isDir? }
+ * Rename a file or folder on a cloud remote in-place (server-side via rclone).
+ */
+router.post('/rename', async (req, res) => {
+  try {
+    const { remote, path: targetPath, newName, isDir } = req.body;
+    if (!remote || !targetPath || !newName) {
+      return res.status(400).json({ error: 'remote, path and newName are required' });
+    }
+
+    const cleanName = String(newName).trim();
+    if (!cleanName || cleanName === '.' || cleanName === '..' || /[\\/]/.test(cleanName)) {
+      return res.status(400).json({ error: '文件名无效（不能为空或包含 / \\）' });
+    }
+
+    const configured = remoteNames((await rclone.listRemotes()).remotes);
+    if (!configured.includes(remote)) {
+      return res.status(400).json({ error: `Unknown remote: ${remote}` });
+    }
+
+    const oldPath = String(targetPath).replace(/^\/+|\/+$/g, '');
+    if (!oldPath) {
+      return res.status(400).json({ error: 'Invalid path' });
+    }
+
+    const parentDir = path.posix.dirname(oldPath);
+    const newPath = parentDir === '.' ? cleanName : `${parentDir}/${cleanName}`;
+    if (newPath === oldPath) {
+      return res.status(400).json({ error: '名称未发生改变' });
+    }
+
+    const srcStat = await rclone.call('operations/stat', { fs: `${remote}:`, remote: oldPath });
+    if (!srcStat || !srcStat.item) {
+      return res.status(404).json({ error: '云端文件或文件夹不存在' });
+    }
+    const itemIsDir = typeof srcStat.item.IsDir === 'boolean' ? srcStat.item.IsDir : !!isDir;
+
+    // Prevent overwriting an existing file/folder (allowing pure case-only rename on case-insensitive remotes like OneDrive).
+    const dstStat = await rclone.call('operations/stat', { fs: `${remote}:`, remote: newPath });
+    if (dstStat && dstStat.item) {
+      const sameCaseInsensitive = oldPath.toLowerCase() === newPath.toLowerCase();
+      if (!sameCaseInsensitive || dstStat.item.Name === cleanName) {
+        return res.status(409).json({ error: `目标名称「${cleanName}」已存在` });
+      }
+    }
+
+    if (itemIsDir) {
+      await rclone.moveDir(`${remote}:${oldPath}`, `${remote}:${newPath}`);
+    } else {
+      await rclone.moveFile(`${remote}:`, oldPath, `${remote}:`, newPath);
+    }
+
+    cleanupThumbsForKey(`remote:${remote}:${oldPath}`);
+    console.log(`[MagnetFlow] Cloud rename ${remote}:${oldPath} → ${newPath}`);
+    res.json({ ok: true, path: newPath, name: cleanName });
+  } catch (err) {
+    console.error('[MagnetFlow] Cloud rename error:', err.message);
+    res.status(502).json({ error: err.message });
+  }
+});
+
+/**
  * POST /delete  { remote, path, isDir }
  * Delete a file or folder on a cloud remote.
  */

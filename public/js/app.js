@@ -444,7 +444,16 @@
     };
   }
 
-  function moveFileModal(source, sourceName, onDone) {
+  function focusRenameInput(input, isDir) {
+    if (!input) return;
+    input.focus();
+    const val = input.value || '';
+    const dot = !isDir ? val.lastIndexOf('.') : -1;
+    if (dot > 0) input.setSelectionRange(0, dot);
+    else input.select();
+  }
+
+  function moveFileModal(source, sourceName, onDone, isDir = false) {
     const parentDir = source.split('/').slice(0, -1).join('/');
     const body = `
       <div style="display:flex; flex-direction:column; gap:18px;">
@@ -454,7 +463,7 @@
             <input type="text" id="rename-input" class="form-input" value="${escapeHtml(sourceName)}" autofocus>
             <button class="btn-primary" id="btn-confirm-rename">重命名</button>
           </div>
-          <p class="form-hint">仅修改当前文件名，位置保持不变</p>
+          <p class="form-hint">仅修改当前文件名，位置保持不变（按回车确认）</p>
         </div>
 
         <hr style="border:0; border-top:1px solid var(--border-subtle); margin:2px 0;">
@@ -472,11 +481,19 @@
     const footer = `
       <button class="btn-secondary" onclick="window._hideModal()" style="width:100%">关闭</button>
     `;
-    showModal('移动 / 重命名', body, footer);
+    showModal('重命名 / 移动', body, footer);
 
-    document.getElementById('btn-confirm-rename').onclick = async () => {
-      const newName = document.getElementById('rename-input').value.trim();
+    const renameInput = document.getElementById('rename-input');
+    const moveInput = document.getElementById('move-dest-input');
+    focusRenameInput(renameInput, isDir);
+
+    const submitRename = async () => {
+      const newName = renameInput.value.trim();
       if (!newName) { showToast('请输入新名称', 'warning'); return; }
+      if (newName === '.' || newName === '..' || /[\\/]/.test(newName)) {
+        showToast('文件名不能包含 / 或 \\', 'warning');
+        return;
+      }
       if (newName === sourceName) { showToast('名称未发生改变', 'info'); return; }
 
       const dest = parentDir ? parentDir + '/' + newName : newName;
@@ -490,8 +507,8 @@
       }
     };
 
-    document.getElementById('btn-confirm-move').onclick = async () => {
-      const dest = document.getElementById('move-dest-input').value.trim();
+    const submitMove = async () => {
+      const dest = moveInput.value.trim();
       if (!dest) { showToast('请输入目标路径', 'warning'); return; }
       if (dest === source) { showToast('目标路径未发生改变', 'info'); return; }
       try {
@@ -503,6 +520,11 @@
         showToast('移动失败: ' + err.message, 'error');
       }
     };
+
+    document.getElementById('btn-confirm-rename').onclick = submitRename;
+    document.getElementById('btn-confirm-move').onclick = submitMove;
+    renameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') submitRename(); });
+    moveInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') submitMove(); });
   }
 
   window._hideModal = hideModal;
@@ -523,7 +545,7 @@
       { a: 'upload', icon: ACTION_ICONS.upload, t: '上传到网盘' },
       ...(isArchive ? [{ a: 'extract', icon: ACTION_ICONS.extract, t: '解压' }] : []),
       { a: 'copy', icon: ACTION_ICONS.copy, t: '复制' },
-      { a: 'move', icon: ACTION_ICONS.move, t: '移动 / 重命名' },
+      { a: 'move', icon: ACTION_ICONS.move, t: '重命名 / 移动' },
       { a: 'delete', icon: ACTION_ICONS.delete, t: '删除', danger: true },
     ];
     const body = `<div class="action-menu">${items
@@ -531,7 +553,7 @@
       .join('')}</div>`;
     showModal(name, body, '');
     document.querySelectorAll('.action-menu-item').forEach((b) => {
-      b.onclick = () => { hideModal(); run(b.dataset.act, p, name); };
+      b.onclick = () => { hideModal(); run(b.dataset.act, p, name, isDir); };
     });
   }
 
@@ -1702,7 +1724,7 @@
                       <button class="btn-icon" title="上传到网盘" data-action="upload" data-path="${pathStr}" data-name="${nameStr}">${ACTION_ICONS.upload}</button>
                       ${!f.isDir && isArchiveFile(f.name) ? `<button class="btn-icon" title="解压" data-action="extract" data-path="${pathStr}">${ACTION_ICONS.extract}</button>` : ''}
                       <button class="btn-icon" title="复制" data-action="copy" data-path="${pathStr}" data-name="${nameStr}">${ACTION_ICONS.copy}</button>
-                      <button class="btn-icon" title="移动 / 重命名" data-action="move" data-path="${pathStr}" data-name="${nameStr}">${ACTION_ICONS.move}</button>
+                      <button class="btn-icon" title="重命名 / 移动" data-action="move" data-path="${pathStr}" data-name="${nameStr}" data-isdir="${f.isDir}">${ACTION_ICONS.move}</button>
                       <button class="btn-icon danger" title="删除" data-action="delete" data-path="${pathStr}" data-name="${nameStr}">${ACTION_ICONS.delete}</button>
                     </div>
                     <button class="btn-icon file-more" title="操作" data-action="more" data-path="${pathStr}" data-name="${nameStr}" data-isdir="${f.isDir}" data-archive="${!f.isDir && isArchiveFile(f.name)}">⋯</button>
@@ -1717,7 +1739,7 @@
     }
 
     const refreshFM = () => renderFileManager(currentPath, true);
-    async function handleFileAction(action, p, name) {
+    async function handleFileAction(action, p, name, isDir = false) {
       if (action === 'download') {
         const url = await API.getStreamUrl(p, { download: true });
         triggerBrowserDownload(url, name);
@@ -1726,7 +1748,7 @@
       } else if (action === 'copy') {
         copyFileModal(p, name, refreshFM);
       } else if (action === 'move') {
-        moveFileModal(p, name, refreshFM);
+        moveFileModal(p, name, refreshFM, isDir);
       } else if (action === 'upload') {
         uploadToRemoteModal(p, name);
       } else if (action === 'extract') {
@@ -1752,10 +1774,11 @@
           const action = actionBtn.dataset.action;
           const p = actionBtn.dataset.path;
           const name = actionBtn.dataset.name;
+          const isDir = actionBtn.dataset.isdir === 'true';
           if (action === 'more') {
-            fileActionsMenu(p, name, actionBtn.dataset.archive === 'true', actionBtn.dataset.isdir === 'true', handleFileAction);
+            fileActionsMenu(p, name, actionBtn.dataset.archive === 'true', isDir, handleFileAction);
           } else {
-            handleFileAction(action, p, name);
+            handleFileAction(action, p, name, isDir);
           }
           return;
         }
@@ -2375,19 +2398,27 @@
   function netList(items, remote) {
     const rows = items.map((f) => {
       const nameStr = escapeHtml(f.name);
+      const pathStr = escapeHtml(f.path);
       const thumbUrl = buildThumbUrl(true, remote, f);
       const coverCell = renderCoverThumbHtml(thumbUrl, nameStr, ftIcon(f.name, f.isDir), false, true);
       return `
-      <tr class="file-row" data-nd-open data-path="${escapeHtml(f.path)}" data-isdir="${f.isDir}" data-name="${nameStr}">
+      <tr class="file-row" data-nd-open data-path="${pathStr}" data-isdir="${f.isDir}" data-name="${nameStr}">
         <td class="text-center">${coverCell}</td>
         <td class="file-name-cell" title="${nameStr}"><span class="fname">${nameStr}</span></td>
         <td class="text-muted col-size">${f.isDir ? '--' : formatBytes(f.size)}</td>
         <td class="text-muted col-date">${f.modified ? formatDate(f.modified) : '--'}</td>
-        <td onclick="event.stopPropagation()"><button class="btn-icon" data-nd-more data-path="${escapeHtml(f.path)}" data-isdir="${f.isDir}" data-name="${nameStr}">⋯</button></td>
+        <td onclick="event.stopPropagation()">
+          <div class="file-actions-inline">
+            ${!f.isDir ? `<button class="btn-icon" title="下载到设备" data-nd-dl data-path="${pathStr}" data-name="${nameStr}">${ACTION_ICONS.download}</button>` : ''}
+            <button class="btn-icon" title="重命名" data-nd-rename data-path="${pathStr}" data-isdir="${f.isDir}" data-name="${nameStr}">${ACTION_ICONS.move}</button>
+            <button class="btn-icon" title="更多操作" data-nd-more data-path="${pathStr}" data-isdir="${f.isDir}" data-name="${nameStr}">⋯</button>
+          </div>
+          <button class="btn-icon file-more" title="操作" data-nd-more data-path="${pathStr}" data-isdir="${f.isDir}" data-name="${nameStr}">⋯</button>
+        </td>
       </tr>`;
     }).join('');
     return `<div class="table-wrap"><table class="file-table">
-      <thead><tr><th width="58"></th><th>名称</th><th width="110">大小</th><th width="160" class="col-date">修改时间</th><th width="52"></th></tr></thead>
+      <thead><tr><th width="58"></th><th>名称</th><th width="110">大小</th><th width="160" class="col-date">修改时间</th><th width="124" class="col-actions">操作</th></tr></thead>
       <tbody>${rows}</tbody></table></div>`;
   }
 
@@ -2438,10 +2469,50 @@
     });
   }
 
+  function netRenameModal(remote, f, refresh) {
+    const label = f.isDir ? '重命名云端文件夹' : '重命名云端文件';
+    showModal(label,
+      `<div class="form-group" style="margin-bottom:0">
+        <label class="form-label" for="nd-rename-input">新名称</label>
+        <input type="text" id="nd-rename-input" class="form-input" value="${escapeHtml(f.name)}" autofocus>
+        <p class="form-hint">将在 ${escapeHtml(remote)} 云端直接重命名，无需重新上传（按回车确认）</p>
+      </div>`,
+      `<button class="btn-secondary" onclick="window._hideModal()">取消</button><button class="btn-primary" id="nd-rename-ok">确认修改</button>`);
+    const input = document.getElementById('nd-rename-input');
+    const okBtn = document.getElementById('nd-rename-ok');
+    focusRenameInput(input, f.isDir);
+    const submitRename = async () => {
+      const newName = input.value.trim();
+      if (!newName) { showToast('请输入新名称', 'warning'); return; }
+      if (newName === '.' || newName === '..' || /[\\/]/.test(newName)) {
+        showToast('名称不能包含 / 或 \\', 'warning');
+        return;
+      }
+      if (newName === f.name) { showToast('名称未发生改变', 'info'); return; }
+      okBtn.disabled = true;
+      okBtn.textContent = '修改中...';
+      try {
+        await API.renameRemote(remote, f.path, newName, f.isDir);
+        showToast('重命名成功', 'success');
+        hideModal();
+        refresh && refresh();
+      } catch (e) {
+        okBtn.disabled = false;
+        okBtn.textContent = '确认修改';
+        showToast('重命名失败: ' + e.message, 'error');
+      }
+    };
+    okBtn.onclick = submitRename;
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') submitRename();
+    });
+  }
+
   function cloudActionsMenu(remote, f, refresh) {
     const items = [
       { a: 'download-local', icon: ACTION_ICONS.download, t: '下载到服务器 (/data)' },
       ...(f.isDir ? [] : [{ a: 'download', icon: ACTION_ICONS.arrowDown, t: '下载到浏览器' }, { a: 'link', icon: ACTION_ICONS.link, t: '复制直链' }]),
+      { a: 'rename', icon: ACTION_ICONS.move, t: '重命名' },
       { a: 'delete', icon: ACTION_ICONS.delete, t: '删除云端文件', danger: true },
     ];
     showModal(f.name,
@@ -2465,6 +2536,8 @@
           const abs = location.origin + (await API.getRemoteStreamUrl(remote, f.path));
           try { await navigator.clipboard.writeText(abs); showToast('直链已复制（24 小时内有效）', 'success'); }
           catch { showModal('直链', `<input class="form-input" value="${escapeHtml(abs)}" onclick="this.select()" readonly>`, `<button class="btn-secondary" onclick="window._hideModal()">关闭</button>`); }
+        } else if (act === 'rename') {
+          netRenameModal(remote, f, refresh);
         } else if (act === 'delete') {
           showModal('删除云端文件',
             `<p style="color:var(--text-secondary);font-size:0.9rem">确定从网盘删除 <strong style="color:var(--text-primary)">${escapeHtml(f.name)}</strong> 吗？<br><span class="text-danger text-xs">云端文件将被删除，不可恢复。</span></p>`,
@@ -2586,6 +2659,19 @@
     };
     content.querySelectorAll('[data-nd-open]').forEach((el) => {
       el.onclick = () => openItem(el.dataset.path, el.dataset.isdir === 'true', el.dataset.name);
+    });
+    content.querySelectorAll('[data-nd-dl]').forEach((btn) => {
+      btn.onclick = async (e) => {
+        e.stopPropagation();
+        const url = await API.getRemoteStreamUrl(remote, btn.dataset.path, { download: true });
+        triggerBrowserDownload(url, btn.dataset.name);
+      };
+    });
+    content.querySelectorAll('[data-nd-rename]').forEach((btn) => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        netRenameModal(remote, { path: btn.dataset.path, name: btn.dataset.name, isDir: btn.dataset.isdir === 'true' }, refresh);
+      };
     });
     content.querySelectorAll('[data-nd-more]').forEach((btn) => {
       btn.onclick = (e) => {

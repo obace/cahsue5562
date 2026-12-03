@@ -271,6 +271,24 @@ router.post('/move', async (req, res) => {
 
     const safeSource = resolveSafePath(source, DOWNLOAD_DIR);
     const safeDest = resolveSafePath(destination, DOWNLOAD_DIR);
+    const normalizedDownloadDir = path.resolve(DOWNLOAD_DIR);
+
+    if (safeSource === normalizedDownloadDir) {
+      return res.status(403).json({ error: 'Cannot move or rename the root download directory' });
+    }
+    if (safeSource === safeDest) {
+      return res.status(400).json({ error: '目标名称或路径未发生改变' });
+    }
+    if (engines.isPathDownloading(safeSource)) {
+      return res.status(409).json({ error: '该文件仍在下载中，请等下载完成后再移动或重命名' });
+    }
+
+    try {
+      await fs.lstat(safeDest);
+      return res.status(409).json({ error: '目标名称或路径已存在' });
+    } catch (e) {
+      if (e.code !== 'ENOENT') throw e;
+    }
 
     try {
       await fs.rename(safeSource, safeDest);
@@ -283,6 +301,9 @@ router.post('/move', async (req, res) => {
         throw renameErr;
       }
     }
+
+    const oldRel = path.relative(normalizedDownloadDir, safeSource);
+    cleanupThumbsForKey(oldRel);
 
     console.log(`[MagnetFlow] Moved: ${safeSource} → ${safeDest}`);
     res.json({ message: 'Moved successfully', source: safeSource, destination: safeDest });

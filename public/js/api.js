@@ -222,6 +222,12 @@ window.API = (function () {
     mkdirRemote(remote, path) {
       return api.request('/api/remotes/mkdir', { method: 'POST', body: JSON.stringify({ remote, path }) });
     },
+    renameRemote(remote, path, newName, isDir) {
+      return api.request('/api/remotes/rename', {
+        method: 'POST',
+        body: JSON.stringify({ remote, path, newName, isDir }),
+      });
+    },
     deleteRemote(remote, path, isDir) {
       return api.request('/api/remotes/delete', { method: 'POST', body: JSON.stringify({ remote, path, isDir }) });
     },
