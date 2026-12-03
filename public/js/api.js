@@ -165,6 +165,23 @@ window.API = (function () {
       });
     },
 
+    transcodeLocal(path) {
+      return api.request('/api/files/transcode', {
+        method: 'POST',
+        body: JSON.stringify({ path }),
+      });
+    },
+
+    getTranscodeJob(jobid) {
+      return api.request('/api/files/transcode/' + encodeURIComponent(jobid));
+    },
+
+    stopTranscodeJob(jobid) {
+      return api.request('/api/files/transcode/' + encodeURIComponent(jobid) + '/stop', {
+        method: 'POST',
+      });
+    },
+
     /* ── System ────────────────────────────────────────── */
     getSystemInfo() {
       return api.request('/api/system/info');
@@ -230,6 +247,9 @@ window.API = (function () {
     },
     deleteRemote(remote, path, isDir) {
       return api.request('/api/remotes/delete', { method: 'POST', body: JSON.stringify({ remote, path, isDir }) });
+    },
+    transcodeRemote(remote, path) {
+      return api.request('/api/remotes/transcode', { method: 'POST', body: JSON.stringify({ remote, path }) });
     },
 
     // Fetch a scoped token, then build the cloud stream URL.

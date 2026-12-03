@@ -784,10 +784,12 @@ img { display: block; }
 .player-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; flex-shrink: 0; flex-wrap: wrap; }
 .btn-speed { width: auto; min-width: 44px; padding: 0 10px; font-size: 0.78rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .player-error-banner {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
   padding: 12px 16px; margin-bottom: 14px; border-radius: var(--radius-md);
   background: var(--danger-bg); color: var(--danger);
   border: 1px solid rgba(251, 113, 133, 0.3); font-size: 0.88rem; font-weight: 500;
 }
+.player-error-banner-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .player-container {
   overflow: hidden; border-radius: var(--radius-lg); background: #04060b;
   border: 1px solid var(--border); box-shadow: var(--shadow-lg);
@@ -953,8 +955,12 @@ img { display: block; }
 .upload-item-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
 .upload-item-name { display: inline-flex; align-items: center; gap: 6px; font-size: 0.85rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .upload-item-status { font-size: 0.76rem; color: var(--text-muted); flex-shrink: 0; font-variant-numeric: tabular-nums; }
-.upload-item-meta { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; font-size: 0.74rem; color: var(--text-muted); }
+.upload-item-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; font-size: 0.74rem; color: var(--text-muted); }
 .upload-item-pct { font-weight: 600; color: var(--primary); font-variant-numeric: tabular-nums; }
+.upload-item-actions { display: inline-flex; align-items: center; gap: 10px; }
+.upload-item-link { color: var(--primary); font-weight: 600; font-size: 0.75rem; background: none; border: none; padding: 0; cursor: pointer; }
+.upload-item-link:hover { text-decoration: underline; }
+.upload-item-link.danger { color: var(--danger); }
 
 /* ── Netdisk (cloud) ────────────────────────────────────────────────────── */
 .remote-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 16px; }

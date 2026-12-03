@@ -27,6 +27,7 @@ const {
 } = require('./lib/config');
 const { notify, notifyEnabled } = require('./lib/notify');
 const { startUpload } = require('./lib/uploader');
+const { shutdownTranscodes } = require('./lib/transcode');
 const settings = require('./lib/settings');
 const rss = require('./lib/rss');
 const engines = require('./lib/engines');
@@ -425,6 +426,7 @@ function shutdown(signal) {
   if (pollingInterval) {
     clearInterval(pollingInterval);
   }
+  shutdownTranscodes();
 
   // Close all WebSocket connections
   for (const client of authenticatedClients) {

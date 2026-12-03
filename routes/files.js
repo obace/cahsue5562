@@ -7,6 +7,7 @@ const { authMiddleware, makeStreamAuth, generateThumbToken } = require('../lib/a
 const { resolveSafePath, isAccessDenied } = require('../lib/paths');
 const { DOWNLOAD_DIR } = require('../lib/config');
 const { getThumbType, isThumbable, getOrGenerateThumb, cleanupThumbsForKey } = require('../lib/thumbs');
+const { enqueueTranscode, getTranscodeJob, stopTranscodeJob } = require('../lib/transcode');
 const { execFile } = require('child_process');
 const { promisify } = require('util');
 
@@ -141,8 +142,10 @@ router.get('/list', async (req, res) => {
     const dirPath = resolveSafePath(requestedPath, DOWNLOAD_DIR);
 
     const allEntries = await fs.readdir(dirPath, { withFileTypes: true });
-    // Hide .aria2 control files from the file manager view
-    const entries = allEntries.filter(entry => !entry.name.endsWith('.aria2'));
+    // Hide .aria2 control files and in-progress transcode temp files from the file manager view
+    const entries = allEntries.filter(
+      (entry) => !entry.name.endsWith('.aria2') && !entry.name.endsWith('.transcoding.mp4')
+    );
 
     const items = await Promise.all(
       entries.map(async (entry) => {
@@ -486,6 +489,65 @@ router.get('/info', async (req, res) => {
     }
     res.status(500).json({ error: err.message });
   }
+});
+
+/**
+ * POST /transcode  { path }
+ * Transcode a local video into a browser-compatible H.264 + AAC MP4 in the same folder.
+ */
+router.post('/transcode', async (req, res) => {
+  try {
+    const { path: filePath } = req.body;
+    if (!filePath || typeof filePath !== 'string') {
+      return res.status(400).json({ error: 'Path is required' });
+    }
+    const safePath = resolveSafePath(filePath, DOWNLOAD_DIR);
+    const stat = await fs.stat(safePath);
+    if (stat.isDirectory()) {
+      return res.status(400).json({ error: '不能对文件夹进行转码' });
+    }
+    if (engines.isPathDownloading(safePath)) {
+      return res.status(409).json({ error: '该文件仍在下载中，请等下载完成后再转码' });
+    }
+
+    const relPath = path.relative(path.resolve(DOWNLOAD_DIR), path.resolve(safePath));
+    const job = await enqueueTranscode({
+      sourceKey: `local:${relPath}`,
+      inputSpec: safePath,
+      name: path.basename(safePath),
+      destDir: path.dirname(safePath),
+      downloadDir: DOWNLOAD_DIR,
+      sourceLabel: '本地 (/data)',
+    });
+    res.json(job);
+  } catch (err) {
+    console.error('[MagnetFlow] Local transcode error:', err.message);
+    if (err.code === 'ENOENT') return res.status(404).json({ error: 'File not found' });
+    if (isAccessDenied(err)) return res.status(403).json({ error: err.message });
+    res.status(500).json({ error: err.message });
+  }
+});
+
+/**
+ * GET /transcode/:jobid
+ * Query status & progress of a local or remote transcode job.
+ */
+router.get('/transcode/:jobid', (req, res) => {
+  const job = getTranscodeJob(req.params.jobid);
+  if (!job) {
+    return res.json({ jobid: req.params.jobid, finished: true, gone: true, success: false, percentage: 0 });
+  }
+  res.json(job);
+});
+
+/**
+ * POST /transcode/:jobid/stop
+ * Cancel a queued or running transcode job.
+ */
+router.post('/transcode/:jobid/stop', async (req, res) => {
+  const job = await stopTranscodeJob(req.params.jobid);
+  if (!job) return res.status(404).json({ error: 'Transcode job not found' });
+  res.json(job);
 });
 
 module.exports = router;

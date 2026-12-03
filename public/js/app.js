@@ -109,6 +109,7 @@
     upload: SVG('<path d="M6.5 18.5A4.5 4.5 0 0 1 6 9.6a6 6 0 0 1 11.6-1.1A4 4 0 0 1 18 18.5"/><path d="M12 12.5V19"/><path d="m9 15 3-3 3 3"/>'),
     download: SVG('<path d="M12 3v12"/><path d="m7 11 5 4 5-4"/><path d="M5 20h14"/>'),
     extract: SVG('<path d="M21 8v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8"/><rect x="2" y="3" width="20" height="5" rx="1"/><path d="M12 12v5"/><path d="M9.5 14.5 12 17l2.5-2.5"/>'),
+    transcode: SVG('<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M7 4v16M17 4v16"/><path d="m10.5 9.5 4 2.5-4 2.5z"/>'),
     copy: SVG('<rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15h-.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5"/>'),
     move: SVG('<path d="M12 20h9"/><path d="M16.4 3.6a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>'),
     delete: SVG('<path d="M3 6h18"/><path d="M8 6V4.5A1.5 1.5 0 0 1 9.5 3h5A1.5 1.5 0 0 1 16 4.5V6"/><path d="M18.5 6 17.6 19a2 2 0 0 1-2 1.9H8.4a2 2 0 0 1-2-1.9L5.5 6"/><path d="M10 10.5v6M14 10.5v6"/>'),
@@ -544,6 +545,7 @@
       ...(!isDir ? [{ a: 'download', icon: ACTION_ICONS.download, t: '下载到设备' }] : []),
       { a: 'upload', icon: ACTION_ICONS.upload, t: '上传到网盘' },
       ...(isArchive ? [{ a: 'extract', icon: ACTION_ICONS.extract, t: '解压' }] : []),
+      ...(!isDir && isVideoFile(name) ? [{ a: 'transcode', icon: ACTION_ICONS.transcode, t: '转码为 H.264 兼容版' }] : []),
       { a: 'copy', icon: ACTION_ICONS.copy, t: '复制' },
       { a: 'move', icon: ACTION_ICONS.move, t: '重命名 / 移动' },
       { a: 'delete', icon: ACTION_ICONS.delete, t: '删除', danger: true },
@@ -704,6 +706,108 @@
         const defaultText = info.isDownload ? '下载中…' : '上传中…';
         statusEl.textContent = st.speed ? formatSpeed(st.speed) : defaultText;
       }
+    }
+  }
+
+  const _transcodes = new Map();
+  let _transcodeTimer = null;
+
+  function trackTranscode(job) {
+    if (!job || !job.jobid) return;
+    if (_transcodes.has(job.jobid)) return;
+    const panel = ensureUploadsPanel();
+    const row = document.createElement('div');
+    row.className = 'upload-item';
+    row.innerHTML = `
+      <div class="upload-item-head">
+        <span class="upload-item-name" title="${escapeHtml(job.outputName || job.name)}"><span class="ftype ftype-video">${ACTION_ICONS.transcode}</span><span>${escapeHtml(job.outputName || job.name)}</span></span>
+        <span class="upload-item-status">排队中…</span>
+      </div>
+      <div class="progress-bar"><div class="progress-fill" style="width:${job.percentage || 0}%"></div></div>
+      <div class="upload-item-meta">
+        <span class="upload-item-source">${escapeHtml(job.sourceLabel || 'H.264 转码')}</span>
+        <span class="upload-item-actions">
+          <span class="upload-item-pct">${job.percentage || 0}%</span>
+          <button type="button" class="upload-item-link danger tc-cancel">取消</button>
+        </span>
+      </div>
+    `;
+    panel.appendChild(row);
+    row.querySelector('.tc-cancel').onclick = async () => {
+      try { await API.stopTranscodeJob(job.jobid); } catch {}
+    };
+    _transcodes.set(job.jobid, { name: job.name, outputName: job.outputName, el: row });
+    if (!_transcodeTimer) _transcodeTimer = setInterval(pollTranscodes, 1500);
+  }
+
+  async function pollTranscodes() {
+    if (_transcodes.size === 0) {
+      clearInterval(_transcodeTimer);
+      _transcodeTimer = null;
+      return;
+    }
+    for (const [jobid, info] of [..._transcodes]) {
+      let st;
+      try { st = await API.getTranscodeJob(jobid); } catch { continue; }
+      if (!st) continue;
+
+      const fill = info.el.querySelector('.progress-fill');
+      const statusEl = info.el.querySelector('.upload-item-status');
+      const pctEl = info.el.querySelector('.upload-item-pct');
+      const actionsEl = info.el.querySelector('.upload-item-actions');
+
+      if (st.finished) {
+        _transcodes.delete(jobid);
+        fill.classList.remove('active');
+        const el = info.el;
+        if (st.gone) {
+          statusEl.textContent = '已结束';
+          statusEl.className = 'upload-item-status text-muted';
+          setTimeout(() => el.remove(), 4000);
+        } else if (st.success) {
+          fill.style.width = '100%';
+          statusEl.textContent = '已完成';
+          statusEl.className = 'upload-item-status text-success';
+          actionsEl.innerHTML = `<button type="button" class="upload-item-link tc-play">立即播放</button>`;
+          actionsEl.querySelector('.tc-play').onclick = () => {
+            el.remove();
+            window.location.hash = '#player/' + encodeURIComponent(st.outputRelPath || st.outputName);
+          };
+          showToast(`「${st.outputName || info.name}」H.264 转码完成，可点击右下角「立即播放」`, 'success', 7000);
+          _lastFileManagerItems = null;
+          if (currentPage === 'files') renderFileManager(_lastFileManagerPath || '', true);
+          setTimeout(() => { if (document.body.contains(el)) el.remove(); }, 20000);
+        } else {
+          statusEl.textContent = st.status === 'cancelled' ? '已取消' : '失败';
+          statusEl.className = 'upload-item-status text-danger';
+          actionsEl.innerHTML = `<span class="upload-item-pct">${st.percentage || 0}%</span>`;
+          if (st.status !== 'cancelled') {
+            showToast(`转码失败「${info.name}」: ${st.error || '未知错误'}`, 'error', 7000);
+          }
+          setTimeout(() => el.remove(), 8000);
+        }
+      } else if (st.status === 'running') {
+        fill.classList.add('active');
+        fill.style.width = st.percentage + '%';
+        pctEl.textContent = st.percentage + '%';
+        statusEl.textContent = st.speed ? `转码中 ${st.speed}` : '转码中…';
+      } else {
+        statusEl.textContent = '排队中…';
+      }
+    }
+  }
+
+  async function startVideoTranscode({ isRemote, remoteName = '', filePath, name }) {
+    try {
+      const job = isRemote
+        ? await API.transcodeRemote(remoteName, filePath)
+        : await API.transcodeLocal(filePath);
+      showToast(`已加入 H.264 转码队列，生成「${job.outputName}」（存入本地 /data）`, 'info', 5000);
+      trackTranscode(job);
+      return job;
+    } catch (err) {
+      showToast('启动转码失败: ' + err.message, 'error');
+      return null;
     }
   }
 
@@ -1751,6 +1855,8 @@
         moveFileModal(p, name, refreshFM, isDir);
       } else if (action === 'upload') {
         uploadToRemoteModal(p, name);
+      } else if (action === 'transcode') {
+        startVideoTranscode({ isRemote: false, filePath: p, name });
       } else if (action === 'extract') {
         try {
           showToast('开始解压...', 'info');
@@ -1851,10 +1957,14 @@
 
   const PLAY_RATES = [1, 1.25, 1.5, 2, 0.75];
 
-  function showPlayerError(msg) {
+  function showPlayerError(msg, onTranscode = null) {
     const banner = document.getElementById('player-error-banner');
     if (!banner) return;
-    banner.textContent = msg;
+    banner.innerHTML = `<span>${escapeHtml(msg)}</span>${onTranscode ? '<div class="player-error-banner-actions"><button type="button" class="btn-primary btn-sm" id="btn-banner-transcode">转为 H.264 兼容版</button></div>' : ''}`;
+    if (onTranscode) {
+      const btn = document.getElementById('btn-banner-transcode');
+      if (btn) btn.onclick = () => { btn.disabled = true; btn.textContent = '正在启动…'; onTranscode(); };
+    }
     banner.classList.remove('hidden');
   }
 
@@ -2060,13 +2170,41 @@
     }
     mediaEl._playControlsWired = true;
 
+    const triggerTranscodeFromCtx = () => {
+      const ctx = mediaEl._mfCtx;
+      if (!ctx) return;
+      const fname = ctx.filePath.split('/').pop() || ctx.filePath;
+      startVideoTranscode({ isRemote: ctx.isRemote, remoteName: ctx.remoteName, filePath: ctx.filePath, name: fname });
+    };
+
+    const checkVideoDimensions = () => {
+      if (!document.body.contains(mediaEl)) return;
+      const ctx = mediaEl._mfCtx;
+      if (mediaEl.tagName.toLowerCase() !== 'video') {
+        hidePlayerError();
+        return;
+      }
+      if (mediaEl.readyState >= 2 && mediaEl.videoWidth === 0 && mediaEl.videoHeight === 0) {
+        mediaEl._unsupportedVideoTrack = true;
+        showPlayerError(
+          '当前视频画面编码不被浏览器支持（常见于 MPEG-4/mp4v、HEVC 或 10-bit），因此看不到画面。可点击右侧转成 H.264 兼容版，或下载后用本地播放器观看。',
+          ctx && !ctx.isHls ? triggerTranscodeFromCtx : null
+        );
+      } else if (mediaEl.videoWidth > 0) {
+        mediaEl._unsupportedVideoTrack = false;
+        hidePlayerError();
+      }
+    };
+    mediaEl._checkVideoDimensions = checkVideoDimensions;
+
+    mediaEl.addEventListener('loadeddata', checkVideoDimensions);
     mediaEl.addEventListener('playing', () => {
       mediaEl._retryCount = 0;
-      hidePlayerError();
+      checkVideoDimensions();
     });
     mediaEl.addEventListener('canplay', () => {
       mediaEl._retryCount = 0;
-      hidePlayerError();
+      checkVideoDimensions();
     });
 
     mediaEl.addEventListener('ended', async () => {
@@ -2113,9 +2251,10 @@
       mediaEl._retryCount = (mediaEl._retryCount || 0) + 1;
       if (mediaEl._retryCount > 2) {
         const msg = err.code === 4
-          ? '浏览器无法解码当前视频/音频格式或文件不可达，可点击右上角「下载」到本地播放器观看。'
+          ? '浏览器无法解码当前视频/音频格式或文件不可达，可转为 H.264 兼容版或点击右上角「下载」到本地播放器观看。'
           : '媒体加载失败（网络中断或权限失效），请尝试刷新或下载后播放。';
-        showPlayerError(msg);
+        const canTranscode = err.code === 4 && mediaEl.tagName.toLowerCase() === 'video' && !ctx.isHls;
+        showPlayerError(msg, canTranscode ? triggerTranscodeFromCtx : null);
         return;
       }
 
@@ -2230,6 +2369,7 @@
           <button class="btn-icon btn-speed" id="btn-player-speed" title="倍速播放">1x</button>
           <button class="btn-icon" id="btn-player-pip" title="画中画（后台悬浮播放，快捷键 P）">${ACTION_ICONS.pip}</button>
           <button class="btn-icon" id="btn-player-loop" title="播放模式">${ACTION_ICONS.loop}</button>
+          ${!isAudio && !isHls ? `<button class="btn-icon" id="btn-player-transcode" title="转码为 H.264 兼容版（存到本地 /data）">${ACTION_ICONS.transcode}</button>` : ''}
           <button class="btn-icon" id="btn-player-download" title="下载到设备">${ACTION_ICONS.download}</button>
         </div>
       </div>
@@ -2252,6 +2392,10 @@
         : await API.getStreamUrl(filePath, { download: true });
       triggerBrowserDownload(dlUrl, name);
     };
+    const tcBtn = document.getElementById('btn-player-transcode');
+    if (tcBtn) {
+      tcBtn.onclick = () => startVideoTranscode({ isRemote, remoteName, filePath, name });
+    }
 
     const isSameFile = (_currentPlayingPath === targetPlayPath);
     const mediaEl = isSameFile ? getOrCreatePlayer(isAudio) : recreatePlayer(isAudio);
@@ -2283,12 +2427,14 @@
     });
 
     if (isSameFile) {
+      if (mediaEl._checkVideoDimensions) mediaEl._checkVideoDimensions();
       updateMiniPlayer();
       return;
     }
 
     _currentPlayingPath = targetPlayPath;
     mediaEl._retryCount = 0;
+    mediaEl._unsupportedVideoTrack = false;
     hidePlayerError();
 
     const streamUrl = isRemote
@@ -2512,6 +2658,7 @@
     const items = [
       { a: 'download-local', icon: ACTION_ICONS.download, t: '下载到服务器 (/data)' },
       ...(f.isDir ? [] : [{ a: 'download', icon: ACTION_ICONS.arrowDown, t: '下载到浏览器' }, { a: 'link', icon: ACTION_ICONS.link, t: '复制直链' }]),
+      ...(!f.isDir && isVideoFile(f.name) ? [{ a: 'transcode', icon: ACTION_ICONS.transcode, t: '转码为 H.264（存到本地 /data）' }] : []),
       { a: 'rename', icon: ACTION_ICONS.move, t: '重命名' },
       { a: 'delete', icon: ACTION_ICONS.delete, t: '删除云端文件', danger: true },
     ];
@@ -2538,6 +2685,8 @@
           catch { showModal('直链', `<input class="form-input" value="${escapeHtml(abs)}" onclick="this.select()" readonly>`, `<button class="btn-secondary" onclick="window._hideModal()">关闭</button>`); }
         } else if (act === 'rename') {
           netRenameModal(remote, f, refresh);
+        } else if (act === 'transcode') {
+          startVideoTranscode({ isRemote: true, remoteName: remote, filePath: f.path, name: f.name });
         } else if (act === 'delete') {
           showModal('删除云端文件',
             `<p style="color:var(--text-secondary);font-size:0.9rem">确定从网盘删除 <strong style="color:var(--text-primary)">${escapeHtml(f.name)}</strong> 吗？<br><span class="text-danger text-xs">云端文件将被删除，不可恢复。</span></p>`,

@@ -13,6 +13,7 @@ const {
 const { resolveSafePath, isAccessDenied } = require('../lib/paths');
 const { rclone, DOWNLOAD_DIR, RCLONE_RC_URL } = require('../lib/config');
 const { getThumbType, isThumbable, getOrGenerateThumb, cleanupThumbsForKey } = require('../lib/thumbs');
+const { enqueueTranscode } = require('../lib/transcode');
 const engines = require('../lib/engines');
 
 const router = express.Router();
@@ -573,6 +574,49 @@ router.post('/delete', async (req, res) => {
     console.log(`[MagnetFlow] Cloud delete ${remote}:${p} (dir=${!!isDir})`);
     res.json({ ok: true });
   } catch (err) {
+    res.status(502).json({ error: err.message });
+  }
+});
+
+/**
+ * POST /transcode  { remote, path }
+ * Transcode a cloud remote video via rclone HTTP Range into a browser-compatible
+ * H.264 + AAC MP4 saved under DOWNLOAD_DIR.
+ */
+router.post('/transcode', async (req, res) => {
+  try {
+    const { remote, path: targetPath } = req.body;
+    if (!remote || !targetPath) {
+      return res.status(400).json({ error: 'remote and path are required' });
+    }
+    const configured = remoteNames((await rclone.listRemotes()).remotes);
+    if (!configured.includes(remote)) {
+      return res.status(400).json({ error: `Unknown remote: ${remote}` });
+    }
+
+    const cleanPath = String(targetPath).replace(/^\/+|\/+$/g, '');
+    if (!cleanPath) return res.status(400).json({ error: 'Invalid path' });
+
+    const stat = await rclone.call('operations/stat', { fs: `${remote}:`, remote: cleanPath });
+    if (!stat || !stat.item) {
+      return res.status(404).json({ error: '云端文件不存在' });
+    }
+    if (stat.item.IsDir) {
+      return res.status(400).json({ error: '不能对文件夹进行转码' });
+    }
+
+    const name = stat.item.Name || path.posix.basename(cleanPath);
+    const job = await enqueueTranscode({
+      sourceKey: `remote:${remote}:${cleanPath}`,
+      inputSpec: objectUrl(remote, cleanPath),
+      name,
+      destDir: DOWNLOAD_DIR,
+      downloadDir: DOWNLOAD_DIR,
+      sourceLabel: `${remote} → H.264`,
+    });
+    res.json(job);
+  } catch (err) {
+    console.error('[MagnetFlow] Cloud transcode error:', err.message);
     res.status(502).json({ error: err.message });
   }
 });
