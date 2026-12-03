@@ -25,6 +25,7 @@ test('generateToken / verifyToken round-trips the payload', () => {
   const token = generateToken({ username: 'alice' });
   const decoded = verifyToken(token);
   assert.strictEqual(decoded.username, 'alice');
+  assert.strictEqual(decoded.exp - decoded.iat, 180 * 86400);
 });
 
 test('generateStreamToken is scoped to a single file path', () => {
